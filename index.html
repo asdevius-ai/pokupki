@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+  <title>Кошик</title>
+  <meta name="description" content="Кошик — розумний список покупок: кілька списків, категорії, бюджет, історія, статистика, офлайн.">
+  <meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d0f12" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Кошик">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" type="image/png" href="icons/favicon-32.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <!-- ===== LIST VIEW ===== -->
+    <section class="view active" id="view-list">
+      <header class="topbar">
+        <button class="list-switch" id="btnLists" aria-label="Обрати список">
+          <span class="ls-emoji" id="curEmoji">🛒</span>
+          <span class="ls-text">
+            <span class="ls-name" id="curName">Продукти</span>
+            <span class="ls-sub" id="curSub">0 позицій</span>
+          </span>
+          <svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <div class="top-actions">
+          <button class="icon-btn" id="btnShopMode" aria-label="Режим покупок" title="Режим покупок">
+            <svg viewBox="0 0 24 24"><path d="M3 5h2l2.4 10.2a2 2 0 0 0 2 1.5h7.7a2 2 0 0 0 1.9-1.4L21 9H6.2"/><circle cx="10" cy="20" r="1.3"/><circle cx="17" cy="20" r="1.3"/></svg>
+          </button>
+          <button class="icon-btn" id="btnListMenu" aria-label="Меню списку">
+            <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="summary" id="summary">
+        <div class="ring-wrap">
+          <svg class="ring" viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-fg" id="ringFg" cx="22" cy="22" r="18"/></svg>
+          <span class="ring-txt" id="ringTxt">0%</span>
+        </div>
+        <div class="sum-main">
+          <div class="sum-line"><b id="sumLeft">0</b> залишилось · <span id="sumDone">0</span> куплено</div>
+          <div class="sum-money" id="sumMoney"></div>
+          <div class="budget" id="budgetBox" hidden>
+            <div class="budget-bar"><i id="budgetFill"></i></div>
+            <div class="budget-txt" id="budgetTxt"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="filters" id="filters">
+        <div class="seg" role="tablist">
+          <button data-filter="all" class="on">Усі</button>
+          <button data-filter="todo">Треба</button>
+          <button data-filter="done">Куплено</button>
+        </div>
+        <button class="chip-btn" id="btnSearch" aria-label="Пошук">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg>
+        </button>
+      </div>
+      <div class="searchbar" id="searchBar" hidden>
+        <input id="searchInput" type="search" placeholder="Пошук у списку…" autocomplete="off">
+      </div>
+
+      <main class="items" id="items"></main>
+
+      <div class="shop-finish" id="shopFinish">
+        <button class="btn ghost" id="btnExitShop">Вийти</button>
+        <button class="btn primary" id="btnFinishShop">Завершити покупки</button>
+      </div>
+    </section>
+
+    <!-- ===== HISTORY VIEW ===== -->
+    <section class="view" id="view-history">
+      <header class="topbar plain"><h1>Історія</h1></header>
+      <main class="page" id="historyBody"></main>
+    </section>
+
+    <!-- ===== STATS VIEW ===== -->
+    <section class="view" id="view-stats">
+      <header class="topbar plain"><h1>Статистика</h1></header>
+      <main class="page" id="statsBody"></main>
+    </section>
+
+    <!-- ===== SETTINGS VIEW ===== -->
+    <section class="view" id="view-settings">
+      <header class="topbar plain"><h1>Налаштування</h1></header>
+      <main class="page" id="settingsBody"></main>
+    </section>
+
+    <!-- add bar -->
+    <div class="addbar" id="addBar">
+      <div class="suggest" id="suggest"></div>
+      <form class="add-form" id="addForm" autocomplete="off">
+        <input id="addInput" type="text" enterkeyhint="done" placeholder="Додати: молоко 2л, хліб, яйця 10шт" autocomplete="off" autocorrect="on" spellcheck="false">
+        <button type="button" class="mic" id="btnMic" aria-label="Голосове введення" hidden>
+          <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+        </button>
+        <button type="submit" class="add-btn" aria-label="Додати">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+      </form>
+    </div>
+
+    <nav class="tabbar" id="tabbar">
+      <button data-view="list" class="on"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg><span>Списки</span></button>
+      <button data-view="history"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>Історія</span></button>
+      <button data-view="stats"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V5M19 20v-6"/></svg><span>Статистика</span></button>
+      <button data-view="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Ще</span></button>
+    </nav>
+  </div>
+
+  <!-- sheet / modal host -->
+  <div class="backdrop" id="backdrop"></div>
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true">
+    <div class="grabber"></div>
+    <div class="sheet-body" id="sheetBody"></div>
+  </div>
+
+  <div class="toast" id="toast"><span id="toastText"></span><button id="toastAction"></button></div>
+  <canvas id="confetti"></canvas>
+
+  <script src="app.js"></script>
+</body>
+</html>
