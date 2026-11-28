@@ -1,6 +1,6 @@
 'use strict';
 (() => {
-  const VERSION = '1.1.0';
+  const VERSION = '1.2.0';
   const KEY = 'koshyk.v1';
 
   /* ================= helpers ================= */
@@ -91,7 +91,7 @@
     return {
       v: 1, lists: [a, b], cur: a.id, history: [], stats: {}, templates: [],
       catOrder: CATS.map((c) => c.id), filter: 'all', installHint: false,
-      inbox: { id: null, seen: [], checked: null, err: null },
+      inbox: { id: null, url: null, seen: [], checked: null, err: null },
       settings: { theme: 'auto', group: true, doneBottom: true, alpha: false, estimate: true, wake: true, currency: '₴' },
     };
   }
@@ -104,7 +104,7 @@
     if (!s.lists || !s.lists.length) { s.lists = d.lists; s.cur = d.cur; }
     if (!s.lists.find((l) => l.id === s.cur)) s.cur = s.lists[0].id;
     s.filter = s.filter || 'all';
-    s.inbox = Object.assign({ id: null, seen: [], checked: null, err: null }, s.inbox || {});
+    s.inbox = Object.assign({ id: null, url: null, seen: [], checked: null, err: null }, s.inbox || {});
     return s;
   }
   function load() {
@@ -117,6 +117,7 @@
     try { localStorage.setItem(KEY, JSON.stringify(S)); saveFailed = false; }
     catch (e) { if (!saveFailed) toast('Не вдалося зберегти дані'); saveFailed = true; }
     updateBadge();
+    if (typeof syncSnapshot === 'function') syncSnapshot();
   }
   const L = () => S.lists.find((l) => l.id === S.cur) || S.lists[0];
   const money = (n, approx) => (n == null ? '' : (approx ? '≈ ' : '') + Number(n).toLocaleString('uk-UA', { maximumFractionDigits: 2 }) + ' ' + S.settings.currency);
@@ -1079,14 +1080,14 @@
         <div class="mi"><span class="mi-text">Валюта</span><select data-set-sel="currency" style="border:0;background:transparent;font-size:16px">${['₴', '$', '€', 'zł', '£'].map((c) => `<option ${c === s.currency ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
       </div>
       <div class="menu-title">🤖 Claude-асистент</div>
-      ${S.inbox.id ? `<div class="menu">
-        <div class="mi"><span class="mi-ico">🤖</span><span class="mi-text">Підключено<span class="mi-sub">${S.inbox.err ? esc(S.inbox.err) : S.inbox.checked ? 'Перевірено о ' + new Date(S.inbox.checked).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' }) : 'Ще не перевірялось'}</span></span></div>
+      ${inboxOn() ? `<div class="menu">
+        <div class="mi"><span class="mi-ico">🤖</span><span class="mi-text">${S.inbox.url ? 'Конектор підключено' : 'Канал підключено'}<span class="mi-sub">${S.inbox.err ? esc(S.inbox.err) : S.inbox.checked ? 'Перевірено о ' + new Date(S.inbox.checked).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' }) : 'Ще не перевірялось'}</span></span></div>
         <button data-act="inbox-check"><span class="mi-ico">🔄</span><span class="mi-text">Перевірити зараз</span></button>
         <button data-act="inbox-off" class="danger"><span class="mi-ico">⛔</span><span class="mi-text">Відключити</span></button>
       </div>
-      <p class="muted" style="margin:-6px 4px 0">Напишіть Claude: «додай молоко і хліб» — товари зʼявляться тут за хвилину. Додані ним позиції позначені 🤖.</p>`
-      : `<div class="card"><p class="muted" style="margin:0 0 10px">Вставте код каналу, який дав вам Claude. Після цього можна писати йому «додай молоко, хліб» — і товари самі зʼявляться у списку.</p>
-        <div class="field" style="margin-bottom:10px"><input id="inboxCode" placeholder="Код або посилання на канал" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+      <p class="muted" style="margin:-6px 4px 0">Напишіть Claude в будь-якому чаті: «додай молоко і хліб» — товари зʼявляться тут за хвилину (позначені 🤖).${S.inbox.url ? ' Claude також бачить, що у вас у списках.' : ''}</p>`
+      : `<div class="card"><p class="muted" style="margin:0 0 10px">Вставте посилання конектора, яке дав вам Claude. Після цього можна писати Claude «додай молоко, хліб» — і товари самі зʼявляться у списку.</p>
+        <div class="field" style="margin-bottom:10px"><input id="inboxCode" placeholder="https://…workers.dev/…" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
         <button class="btn primary block" data-act="inbox-on">Підключити</button></div>`}
       ${S.templates.length ? `<div class="menu-title">Мої шаблони</div><div class="menu">${S.templates.map((t) => `<div class="mi"><span class="mi-ico">${t.emoji}</span><span class="mi-text">${esc(t.name)}<span class="mi-sub">${t.items.length} ${plural(t.items.length, P_ITEMS)}</span></span><button class="btn danger" style="padding:7px 12px;font-size:14px" data-deltpl="${t.id}">Видалити</button></div>`).join('')}</div>` : ''}
       <div class="menu-title">Дані</div>
@@ -1122,14 +1123,14 @@
     if (!b) return;
     const act = b.dataset.act;
     if (act === 'inbox-on') {
-      const id = parseInboxCode($('#inboxCode').value);
-      if (!id) { toast('Код не схожий на канал Claude'); return; }
-      S.inbox = { id, seen: [], checked: null, err: null }; save();
+      const code = parseInboxCode($('#inboxCode').value);
+      if (!code) { toast('Це не схоже на посилання конектора'); return; }
+      S.inbox = Object.assign({ id: null, url: null, seen: [], checked: null, err: null }, code); save();
       const ok = await pollInbox(true);
-      if (ok && !S.inbox.err) toast('🤖 Підключено! Пишіть Claude «додай …»');
+      if (ok && !S.inbox.err) { toast('🤖 Підключено! Пишіть Claude «додай …»'); syncSnapshot(true); }
       renderSettings();
-    } else if (act === 'inbox-check') pollInbox(true);
-    else if (act === 'inbox-off') { S.inbox = { id: null, seen: [], checked: null, err: null }; save(); renderSettings(); toast('Канал відключено'); }
+    } else if (act === 'inbox-check') { pollInbox(true); syncSnapshot(true); }
+    else if (act === 'inbox-off') { S.inbox = { id: null, url: null, seen: [], checked: null, err: null }; save(); renderSettings(); toast('Відключено'); }
     else if (act === 'cat-order') openCatOrder();
     else if (act === 'export') exportBackup();
     else if (act === 'import') $('#importFile').click();
@@ -1197,29 +1198,61 @@
   }
 
   /* ================= Claude inbox (items sent from chat) ================= */
-  const parseInboxCode = (s) => { const m = String(s || '').match(/[0-9a-f]{20,40}/i); return m ? m[0].toLowerCase() : null; };
+  // Two kinds of channel: a connector URL (Cloudflare Worker, used by any Claude chat) or a legacy gist id.
+  function parseInboxCode(s) {
+    s = String(s || '').trim();
+    const u = s.match(/https?:\/\/[^\s]+/i);
+    if (u && !/gist\.github/i.test(u[0])) {
+      const base = u[0].replace(/[?#].*$/, '').replace(/\/+$/, '').replace(/\/(mcp|inbox)$/i, '');
+      return { url: base };
+    }
+    const m = s.match(/[0-9a-f]{20,40}/i);
+    return m ? { id: m[0].toLowerCase() } : null;
+  }
+  const inboxOn = () => !!(S.inbox && (S.inbox.url || S.inbox.id));
   let inboxBusy = false;
+  async function fetchInbox(ib) {
+    if (ib.url) {
+      const res = await fetch(`${ib.url}/inbox?t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error(res.status === 404 ? 'Конектор не знайдено — перевірте посилання' : 'Помилка ' + res.status);
+      return res.json();
+    }
+    const res = await fetch(`https://api.github.com/gists/${ib.id}?t=${Date.now()}`, { cache: 'no-store', headers: { Accept: 'application/vnd.github+json' } });
+    if (!res.ok) throw new Error(res.status === 404 ? 'Канал не знайдено — перевірте код' : res.status === 403 ? 'GitHub тимчасово обмежив запити' : 'Помилка ' + res.status);
+    const g = await res.json();
+    const file = g.files && (g.files['inbox.json'] || Object.values(g.files)[0]);
+    return JSON.parse((file && file.content) || '{"items":[]}');
+  }
+  function removeByText(text, listName) {
+    const lists = listName ? S.lists.filter((l) => norm(l.name) === norm(listName)) : S.lists;
+    const removed = [];
+    text.split(/,(?!\d)|;|\n/).map((s) => parseEntry(s)).filter(Boolean).forEach((r) => {
+      const k = norm(r.name);
+      lists.forEach((l) => {
+        const before = l.items.length;
+        l.items = l.items.filter((i) => norm(i.name) !== k);
+        if (l.items.length < before) removed.push(r.name);
+      });
+    });
+    return removed;
+  }
   async function pollInbox(manual) {
     const ib = S.inbox;
-    if (!ib || !ib.id || inboxBusy) return false;
+    if (!inboxOn() || inboxBusy) return false;
     if (!navigator.onLine) { if (manual) toast('Немає інтернету'); return false; }
     inboxBusy = true;
     try {
-      const res = await fetch(`https://api.github.com/gists/${ib.id}?t=${Date.now()}`, { cache: 'no-store', headers: { Accept: 'application/vnd.github+json' } });
-      if (!res.ok) {
-        ib.err = res.status === 404 ? 'Канал не знайдено — перевірте код' : res.status === 403 ? 'GitHub тимчасово обмежив запити' : 'Помилка ' + res.status;
-        save(); if (manual) toast(ib.err); return false;
-      }
-      const g = await res.json();
-      const file = g.files && (g.files['inbox.json'] || Object.values(g.files)[0]);
-      const data = JSON.parse((file && file.content) || '{"items":[]}');
+      let data;
+      try { data = await fetchInbox(ib); }
+      catch (er) { ib.err = er.message || 'Немає звʼязку'; save(); if (manual) toast(ib.err); return false; }
       ib.checked = Date.now(); ib.err = null;
       const seen = new Set(ib.seen);
       const fresh = (data.items || []).filter((e) => e && e.id && e.text && !seen.has(e.id));
-      const names = [];
+      const names = [], gone = [];
       let lastId = null;
       fresh.forEach((e) => {
         seen.add(e.id);
+        if (e.type === 'remove') { gone.push(...removeByText(String(e.text).slice(0, 500), e.list)); return; }
         const target = (e.list && S.lists.find((l) => norm(l.name) === norm(e.list))) || L();
         const r = addParts(String(e.text).slice(0, 500), false, target, { by: 'claude' });
         names.push(...r.names);
@@ -1227,11 +1260,12 @@
       });
       ib.seen = [...seen].slice(-500);
       save();
-      if (names.length) {
+      if (names.length || gone.length) {
         if (S.filter === 'done') S.filter = 'all';
         renderList(lastId); renderSuggest();
         vibrate(15);
-        toast(`🤖 Claude додав: ${names.slice(0, 4).join(', ')}${names.length > 4 ? ` і ще ${names.length - 4}` : ''}`);
+        const fmt = (a) => a.slice(0, 4).join(', ') + (a.length > 4 ? ` і ще ${a.length - 4}` : '');
+        toast(names.length ? `🤖 Claude додав: ${fmt(names)}${gone.length ? ` · прибрав: ${fmt(gone)}` : ''}` : `🤖 Claude прибрав: ${fmt(gone)}`);
       } else if (manual) toast('Нових товарів від Claude немає');
       if (view === 'settings') renderSettings();
       return true;
@@ -1240,7 +1274,36 @@
       return false;
     } finally { inboxBusy = false; }
   }
-  setInterval(() => { if (document.visibilityState === 'visible') pollInbox(); }, 90000);
+  setInterval(() => { if (document.visibilityState === 'visible' && S.inbox.url) pollInbox(); }, 30000);
+  setInterval(() => { if (document.visibilityState === 'visible' && S.inbox.id && !S.inbox.url) pollInbox(); }, 90000);
+
+  // Upload a compact snapshot of the lists so Claude can read them (connector only).
+  var snapTimer = null, lastSnap = ''; // var: save() may run before this line
+  function buildSnapshot() {
+    return {
+      currency: S.settings.currency,
+      lists: S.lists.map((l) => ({
+        name: l.name, emoji: l.emoji, current: l.id === S.cur,
+        done: l.items.filter((i) => i.done).length,
+        todo: l.items.filter((i) => !i.done).map((i) => {
+          const q = fmtQty(i);
+          return `${i.name}${q ? ' — ' + q : ''}${i.note ? ' (' + i.note + ')' : ''}${i.prio ? ' [терміново]' : ''}`;
+        }),
+      })),
+    };
+  }
+  function syncSnapshot(now) {
+    if (!S.inbox || !S.inbox.url) return;
+    clearTimeout(snapTimer);
+    snapTimer = setTimeout(async () => {
+      const body = JSON.stringify(buildSnapshot());
+      if (body === lastSnap || !navigator.onLine) return;
+      try {
+        const res = await fetch(`${S.inbox.url}/snapshot`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body });
+        if (res.ok) lastSnap = body;
+      } catch (e) {}
+    }, now ? 0 : 4000);
+  }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pollInbox(); });
   window.addEventListener('online', () => pollInbox());
 
@@ -1361,7 +1424,7 @@
   renderAll();
   updateBadge();
   checkImport().then(maybeInstallHint);
-  pollInbox();
+  pollInbox(); syncSnapshot(true);
   window.addEventListener('hashchange', checkImport);
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
 

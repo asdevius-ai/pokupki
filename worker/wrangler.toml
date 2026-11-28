@@ -1,0 +1,8 @@
+name = "koshyk-connector"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[kv_namespaces]]
+binding = "KV"
+id = "d7ff51e92c034802bf3fa68c91aa5ccc"
