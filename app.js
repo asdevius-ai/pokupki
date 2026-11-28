@@ -1,6 +1,6 @@
 'use strict';
 (() => {
-  const VERSION = '1.0.0';
+  const VERSION = '1.1.0';
   const KEY = 'koshyk.v1';
 
   /* ================= helpers ================= */
@@ -91,6 +91,7 @@
     return {
       v: 1, lists: [a, b], cur: a.id, history: [], stats: {}, templates: [],
       catOrder: CATS.map((c) => c.id), filter: 'all', installHint: false,
+      inbox: { id: null, seen: [], checked: null, err: null },
       settings: { theme: 'auto', group: true, doneBottom: true, alpha: false, estimate: true, wake: true, currency: '₴' },
     };
   }
@@ -103,6 +104,7 @@
     if (!s.lists || !s.lists.length) { s.lists = d.lists; s.cur = d.cur; }
     if (!s.lists.find((l) => l.id === s.cur)) s.cur = s.lists[0].id;
     s.filter = s.filter || 'all';
+    s.inbox = Object.assign({ id: null, seen: [], checked: null, err: null }, s.inbox || {});
     return s;
   }
   function load() {
@@ -183,23 +185,29 @@
       id: uid(), name: r.name, qty: r.qty || null, unit: r.unit || null,
       price: r.price != null ? r.price : (estPrice ? st.price : null), est: !!estPrice,
       cat: r.cat || (st && st.cat) || guessCat(r.name), note: r.note || '', prio: !!r.prio,
-      done: false, doneAt: null, t: Date.now(),
+      done: false, doneAt: null, t: Date.now(), by: r.by || null,
     };
     list.items.push(item);
     bumpStats(item);
     return { item, merged: false };
   }
-  function addText(text, voice) {
+  function addParts(text, voice, list = L(), extra = {}) {
     const splitter = voice ? /,|;|\n|\s+(?:і|та|и|ще|а також)\s+/i : /,(?!\d)|;|\n/;
     const parts = text.split(splitter).map((s) => s.trim()).filter(Boolean);
     let lastId = null, merged = 0, added = 0;
+    const names = [];
     for (const p of parts) {
       const r = parseEntry(p);
       if (!r) continue;
-      const res = addItem(r);
+      const res = addItem(Object.assign(r, extra), list);
       lastId = res.item.id;
+      names.push(res.item.name);
       res.merged ? merged++ : added++;
     }
+    return { lastId, merged, added, names };
+  }
+  function addText(text, voice) {
+    const { lastId, merged, added } = addParts(text, voice);
     if (!lastId) return false;
     if (S.filter === 'done') S.filter = 'all';
     save(); renderList(lastId); renderSuggest();
@@ -302,6 +310,7 @@
     const meta = [];
     if (q) meta.push(`<span class="qty">${esc(q)}</span>`);
     if (showCat) meta.push(`<span>${CAT[i.cat] ? CAT[i.cat].e : ''}</span>`);
+    if (i.by === 'claude' && !i.done) meta.push('<span title="Додав Claude">🤖 Claude</span>');
     if (i.note) meta.push(`<span>${esc(i.note)}</span>`);
     return `<div class="item${i.done ? ' done' : ''}" data-id="${i.id}">
       <div class="item-bg"></div>
@@ -1069,6 +1078,16 @@
         <button data-act="cat-order"><span class="mi-text">Порядок категорій<span class="mi-sub">Під маршрут вашого магазину</span></span><span class="mi-end">›</span></button>
         <div class="mi"><span class="mi-text">Валюта</span><select data-set-sel="currency" style="border:0;background:transparent;font-size:16px">${['₴', '$', '€', 'zł', '£'].map((c) => `<option ${c === s.currency ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
       </div>
+      <div class="menu-title">🤖 Claude-асистент</div>
+      ${S.inbox.id ? `<div class="menu">
+        <div class="mi"><span class="mi-ico">🤖</span><span class="mi-text">Підключено<span class="mi-sub">${S.inbox.err ? esc(S.inbox.err) : S.inbox.checked ? 'Перевірено о ' + new Date(S.inbox.checked).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' }) : 'Ще не перевірялось'}</span></span></div>
+        <button data-act="inbox-check"><span class="mi-ico">🔄</span><span class="mi-text">Перевірити зараз</span></button>
+        <button data-act="inbox-off" class="danger"><span class="mi-ico">⛔</span><span class="mi-text">Відключити</span></button>
+      </div>
+      <p class="muted" style="margin:-6px 4px 0">Напишіть Claude: «додай молоко і хліб» — товари зʼявляться тут за хвилину. Додані ним позиції позначені 🤖.</p>`
+      : `<div class="card"><p class="muted" style="margin:0 0 10px">Вставте код каналу, який дав вам Claude. Після цього можна писати йому «додай молоко, хліб» — і товари самі зʼявляться у списку.</p>
+        <div class="field" style="margin-bottom:10px"><input id="inboxCode" placeholder="Код або посилання на канал" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+        <button class="btn primary block" data-act="inbox-on">Підключити</button></div>`}
       ${S.templates.length ? `<div class="menu-title">Мої шаблони</div><div class="menu">${S.templates.map((t) => `<div class="mi"><span class="mi-ico">${t.emoji}</span><span class="mi-text">${esc(t.name)}<span class="mi-sub">${t.items.length} ${plural(t.items.length, P_ITEMS)}</span></span><button class="btn danger" style="padding:7px 12px;font-size:14px" data-deltpl="${t.id}">Видалити</button></div>`).join('')}</div>` : ''}
       <div class="menu-title">Дані</div>
       <div class="menu">
@@ -1102,7 +1121,16 @@
     const b = e.target.closest('[data-act]');
     if (!b) return;
     const act = b.dataset.act;
-    if (act === 'cat-order') openCatOrder();
+    if (act === 'inbox-on') {
+      const id = parseInboxCode($('#inboxCode').value);
+      if (!id) { toast('Код не схожий на канал Claude'); return; }
+      S.inbox = { id, seen: [], checked: null, err: null }; save();
+      const ok = await pollInbox(true);
+      if (ok && !S.inbox.err) toast('🤖 Підключено! Пишіть Claude «додай …»');
+      renderSettings();
+    } else if (act === 'inbox-check') pollInbox(true);
+    else if (act === 'inbox-off') { S.inbox = { id: null, seen: [], checked: null, err: null }; save(); renderSettings(); toast('Канал відключено'); }
+    else if (act === 'cat-order') openCatOrder();
     else if (act === 'export') exportBackup();
     else if (act === 'import') $('#importFile').click();
     else if (act === 'forget') {
@@ -1167,6 +1195,54 @@
     };
     fr.readAsText(file);
   }
+
+  /* ================= Claude inbox (items sent from chat) ================= */
+  const parseInboxCode = (s) => { const m = String(s || '').match(/[0-9a-f]{20,40}/i); return m ? m[0].toLowerCase() : null; };
+  let inboxBusy = false;
+  async function pollInbox(manual) {
+    const ib = S.inbox;
+    if (!ib || !ib.id || inboxBusy) return false;
+    if (!navigator.onLine) { if (manual) toast('Немає інтернету'); return false; }
+    inboxBusy = true;
+    try {
+      const res = await fetch(`https://api.github.com/gists/${ib.id}?t=${Date.now()}`, { cache: 'no-store', headers: { Accept: 'application/vnd.github+json' } });
+      if (!res.ok) {
+        ib.err = res.status === 404 ? 'Канал не знайдено — перевірте код' : res.status === 403 ? 'GitHub тимчасово обмежив запити' : 'Помилка ' + res.status;
+        save(); if (manual) toast(ib.err); return false;
+      }
+      const g = await res.json();
+      const file = g.files && (g.files['inbox.json'] || Object.values(g.files)[0]);
+      const data = JSON.parse((file && file.content) || '{"items":[]}');
+      ib.checked = Date.now(); ib.err = null;
+      const seen = new Set(ib.seen);
+      const fresh = (data.items || []).filter((e) => e && e.id && e.text && !seen.has(e.id));
+      const names = [];
+      let lastId = null;
+      fresh.forEach((e) => {
+        seen.add(e.id);
+        const target = (e.list && S.lists.find((l) => norm(l.name) === norm(e.list))) || L();
+        const r = addParts(String(e.text).slice(0, 500), false, target, { by: 'claude' });
+        names.push(...r.names);
+        if (target === L() && r.lastId) lastId = r.lastId;
+      });
+      ib.seen = [...seen].slice(-500);
+      save();
+      if (names.length) {
+        if (S.filter === 'done') S.filter = 'all';
+        renderList(lastId); renderSuggest();
+        vibrate(15);
+        toast(`🤖 Claude додав: ${names.slice(0, 4).join(', ')}${names.length > 4 ? ` і ще ${names.length - 4}` : ''}`);
+      } else if (manual) toast('Нових товарів від Claude немає');
+      if (view === 'settings') renderSettings();
+      return true;
+    } catch (e) {
+      if (manual) toast('Не вдалося перевірити канал');
+      return false;
+    } finally { inboxBusy = false; }
+  }
+  setInterval(() => { if (document.visibilityState === 'visible') pollInbox(); }, 90000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pollInbox(); });
+  window.addEventListener('online', () => pollInbox());
 
   /* ================= navigation ================= */
   let view = 'list';
@@ -1285,6 +1361,7 @@
   renderAll();
   updateBadge();
   checkImport().then(maybeInstallHint);
+  pollInbox();
   window.addEventListener('hashchange', checkImport);
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
 

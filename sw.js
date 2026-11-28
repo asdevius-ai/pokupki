@@ -1,5 +1,5 @@
 /* Кошик — service worker: офлайн-кеш оболонки застосунку */
-const CACHE = 'koshyk-v1.0.0';
+const CACHE = 'koshyk-v1.1.0';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './manifest.webmanifest',
   './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './icons/favicon-32.png',
