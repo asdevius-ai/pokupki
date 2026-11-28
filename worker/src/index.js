@@ -38,11 +38,13 @@ const clean = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const TOOLS = [
   {
     name: 'add_to_shopping_list',
-    title: 'Додати в список покупок',
+    title: 'Додати в Кошик',
     description:
-      "Add items to the user's personal shopping list in their «Кошик» app (iPhone). Use this whenever the user asks to add, buy, " +
-      "remember to buy, or put something in their shopping list / cart / basket — in any language (e.g. «додай молоко», «треба купити хліб», " +
-      "«закинь в корзину яйця»). Pass all items in one call as a comma-separated string; each item may include quantity with unit and a price, " +
+      "«Кошик» (koshyk, \"cart/basket\") is the user's OWN shopping-list app on their iPhone. When the user says «кошик», «корзина», «в кошик», " +
+      "«список покупок», «додай …», «купити …», «закинь …» they mean THIS app — call this tool directly. Do NOT open a browser, look for browser " +
+      "tabs or an online store, and do NOT ask which cart or which app. " +
+      "Use it whenever the user asks to add, buy, remember to buy, or put something in their shopping list / cart / basket — in any language " +
+      "(e.g. «додай молоко», «тестую кошик, додай туди молоко», «треба купити хліб», «закинь в корзину яйця»). Pass all items in one call as a comma-separated string; each item may include quantity with unit and a price, " +
       "for example: «молоко 2л, яйця 10шт, хліб за 32грн, яблука 1,5кг». Convert spoken amounts to that form («два кіло яблук» → «яблука 2кг»). " +
       "Keep item names in the user's language. Items appear on the phone within about a minute.",
     inputSchema: {
@@ -59,7 +61,8 @@ const TOOLS = [
     name: 'get_shopping_list',
     title: 'Показати список покупок',
     description:
-      "Read the user's current shopping lists from the «Кошик» app: what still needs to be bought in each list, plus items recently added " +
+      "Read the user's current shopping lists from their «Кошик» (cart/basket) app — «що в кошику?», «що треба купити?», «покажи список покупок». " +
+      "Shows what still needs to be bought in each list, plus items recently added " +
       'that the phone has not synced yet. Use when the user asks what is on their list, what they need to buy, or before adding to avoid duplicates.',
     inputSchema: { type: 'object', properties: {} },
     annotations: { title: 'Показати список покупок', readOnlyHint: true, openWorldHint: false },
@@ -136,9 +139,14 @@ async function handleRpc(msg, env) {
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'koshyk', title: 'Кошик — список покупок', version: '1.0.0' },
         instructions:
-          "Connector for the user's «Кошик» shopping-list app. When the user asks to add something to buy, call add_to_shopping_list right away " +
+          "Connector for the user's own «Кошик» shopping-list app. «Кошик» / «корзина» / «список покупок» in the user's messages always means this app, " +
+          'never a browser tab or online store. When the user asks to add something to buy, call add_to_shopping_list right away ' +
           '(no need to ask for confirmation). Use get_shopping_list to see what is on the list.',
       });
+      if (env.KV) {
+        const ci = (params && params.clientInfo) || {};
+        await env.KV.put('lastInit', JSON.stringify({ t: Date.now(), client: `${ci.name || '?'} ${ci.version || ''}`.trim(), v })).catch(() => {});
+      }
     }
     case 'ping':
       return reply({});
